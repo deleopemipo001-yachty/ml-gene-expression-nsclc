@@ -6,7 +6,7 @@
 - **Platform:** GPL570 — Affymetrix Human Genome U133 Plus 2.0 Array
 - **Organism:** *Homo sapiens*
 - **Samples:** 120 (60 NSCLC tumour + 60 paired adjacent normal lung tissue, from 60 non-smoking women)
-- **Original study:** Lu TP, Tsai MH, Lee JM, Hsu CP, Chen PC, et al. (2010). Identification of a novel biomarker, SEMA5A, for non-small cell lung carcinoma in nonsmoking women. *Cancer Epidemiology, Biomarkers & Prevention*, 19(10), 2590–2597. PMID: 20802022. DOI: [10.1158/1055-9965.EPI-10-0332](https://doi.org/10.1158/1055-9965.EPI-10-0332)
+- **Original study:** Lu TP, Tsai MH, Lee JM, Hsu CP, Chen PC, et al. (2010). Identification of a novel biomarker, SEMA5A, for non-small cell lung carcinoma in nonsmoking women. *Cancer Epidemiology, Biomarkers & Prevention*, 19(10), 2590–2597. PMID: 20802022. DOI: [10.1158/1055-9965.EPI-10-0332](https://doi.org/10.1158/1055-9965.EPI-10-0332). Follow-up / Secondary study: Lu TP, Hsiao CK, Lai LC, Tsai MH, Hsu CP, Lee JM, Chuang EY. (2015). Identification of regulatory SNPs associated with genetic modifications in lung adenocarcinoma. BMC Research Notes, 8, 92. PMID: 25889623. DOI: 10.1186/s13104-015-1053-8
 
 ## Files (in `data/raw/`, not committed — regenerate with the script)
 | File | Description |
