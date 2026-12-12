@@ -1,0 +1,32 @@
+name: ml-geneexp
+channels:
+  - conda-forge
+  - bioconda
+dependencies:
+  # Python side
+  - python=3.11
+  - jupyterlab
+  - ipykernel
+  - pandas
+  - numpy
+  - scipy
+  - scikit-learn
+  - matplotlib
+  - seaborn
+  - geoparse
+  # R side
+  - r-base=4.3
+  - r-irkernel
+  - r-ggplot2
+  - r-pheatmap
+  - r-caret
+  - r-randomforest
+  - r-e1071
+  - r-glmnet
+  - r-cluster
+  - r-factoextra
+  - r-proc
+  - bioconductor-geoquery
+  - bioconductor-limma
+  # Tools
+  - git

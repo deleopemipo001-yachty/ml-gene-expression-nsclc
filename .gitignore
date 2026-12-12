@@ -1,0 +1,16 @@
+# Data: raw downloads are fetched by script, not committed
+data/raw/*
+!data/raw/.gitkeep
+
+# Python / Jupyter
+__pycache__/
+.ipynb_checkpoints/
+
+# R
+.Rhistory
+.RData
+.Rproj.user/
+
+# OS
+.DS_Store
+Zone.Identifier
