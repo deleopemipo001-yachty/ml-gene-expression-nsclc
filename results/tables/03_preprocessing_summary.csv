@@ -1,0 +1,6 @@
+stage,n_features
+Probes on array,54675
+"Probes kept (annotated, single-gene, non-control)",42894
+Genes after collapsing (max-mean probe),20848
+Genes after expression filter (>= 25th percentile mean),15636
+"Genes after variance filter (top 5,000)",5000
