@@ -216,3 +216,60 @@ p <- ggplot(ts_df, aes(tSNE1, tSNE2, colour = condition)) +
   labs(title = "t-SNE (top 50 PCs, perplexity 30) (R)") + theme_minimal()
 ggsave(file.path(fig_dir, "04_R_tsne.png"), p, width = 7, height = 5.5, dpi = 150)
 cat("Step 4 R figures saved.\n")
+
+# -----------------------------------------------------------------------------
+# STEP 5: Feature selection (same folds as Python)
+# -----------------------------------------------------------------------------
+cat("\n\n=== STEP 5: Feature selection ===\n")
+suppressPackageStartupMessages(library(glmnet))
+
+folds <- read.csv(file.path(proc_dir, "cv_folds.csv"), stringsAsFactors = FALSE)
+folds <- folds[match(rownames(X4), folds$sample_id), ]
+stopifnot(identical(folds$sample_id, rownames(X4)))
+y4 <- meta4$label
+k_chosen <- as.integer(readLines(file.path(tab_dir, "05_chosen_k.txt"), warn = FALSE))
+sel_py <- read.csv(file.path(tab_dir, "05_selected_genes_primary_folds.csv"), stringsAsFactors = FALSE)
+cat("Chosen k (from Python):", k_chosen, "\n")
+
+# Two-group ANOVA F = (pooled-variance t)^2, the same statistic as sklearn's f_classif
+f_stat <- function(Xm, yv) {
+  a <- Xm[yv == 1, , drop = FALSE]; b <- Xm[yv == 0, , drop = FALSE]
+  n1 <- nrow(a); n0 <- nrow(b)
+  sp <- ((n1 - 1) * apply(a, 2, var) + (n0 - 1) * apply(b, 2, var)) / (n1 + n0 - 2)
+  ((colMeans(a) - colMeans(b)) / sqrt(sp * (1 / n1 + 1 / n0)))^2
+}
+
+bal_acc <- function(truth, pred) mean(c(mean(pred[truth == 1] == 1), mean(pred[truth == 0] == 0)))
+
+lasso_rows <- list()
+lasso_genes <- list()
+for (f in 1:5) {
+  tr <- folds$fold != f
+  te <- !tr
+
+  # (a) Filter selection: must match Python exactly
+  Fv  <- f_stat(X4[tr, ], y4[tr])
+  top <- names(sort(Fv, decreasing = TRUE))[1:k_chosen]
+  stopifnot(setequal(top, sel_py$gene[sel_py$fold == f]))
+
+  # (b) LASSO with lambda tuned by inner CV grouped by patient
+  pid <- folds$patient_id[tr]
+  up  <- unique(pid)
+  set.seed(42)
+  fmap   <- setNames(sample(rep(1:5, length.out = length(up))), up)
+  foldid <- unname(fmap[pid])
+  cvfit  <- cv.glmnet(X4[tr, ], y4[tr], family = "binomial", alpha = 1, foldid = foldid)
+  cf     <- coef(cvfit, s = "lambda.1se")
+  nz     <- setdiff(rownames(cf)[as.numeric(cf) != 0], "(Intercept)")
+  pred   <- as.integer(predict(cvfit, X4[te, ], s = "lambda.1se", type = "class"))
+  lasso_genes[[f]] <- nz
+  lasso_rows[[f]]  <- data.frame(fold = f, n_genes = length(nz), test_bal_acc = bal_acc(y4[te], pred))
+}
+cat("Filter-selected genes match Python in all 5 folds.\n")
+
+lasso_r <- do.call(rbind, lasso_rows)
+print(lasso_r, row.names = FALSE)
+lasso_tab <- sort(table(unlist(lasso_genes)), decreasing = TRUE)
+cat("R LASSO genes kept in all 5 folds:", sum(lasso_tab == 5), "\n")
+write.csv(data.frame(gene = names(lasso_tab), folds_selected = as.integer(lasso_tab)),
+          file.path(tab_dir, "05_R_lasso_genes.csv"), row.names = FALSE)
