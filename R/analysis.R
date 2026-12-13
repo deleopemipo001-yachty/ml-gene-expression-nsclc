@@ -330,3 +330,65 @@ plot(hw, labels = FALSE, hang = -1, xlab = "", sub = "",
 rect.hclust(hw, k = 2, border = "grey40")
 dev.off()
 cat("Step 6 R figure saved.\n")
+
+# -----------------------------------------------------------------------------
+# STEP 7: Supervised models (same folds and same per-fold gene selection as Python)
+# -----------------------------------------------------------------------------
+cat("\n\n=== STEP 7: Supervised models ===\n")
+suppressPackageStartupMessages({
+  library(e1071); library(randomForest); library(rpart); library(class); library(pROC)
+})
+
+auc_r  <- function(truth, score) as.numeric(auc(truth, score, levels = c(0, 1),
+                                                direction = "<", quiet = TRUE))
+dv_pos <- function(p) {   # SVM decision value oriented so that higher = tumour
+  dv <- attr(p, "decision.values")
+  if (colnames(dv)[1] == "0/1") -dv[, 1] else dv[, 1]
+}
+
+model_keys <- c("logreg", "knn", "svm_linear", "svm_rbf", "rf", "tree", "nb")
+res7 <- list()
+for (f in 1:5) {
+  tr <- folds$fold != f; te <- !tr
+  Fv    <- f_stat(X4[tr, ], y4[tr])
+  genes <- names(sort(Fv, decreasing = TRUE))[1:k_chosen]
+  mu    <- colMeans(X4[tr, genes]); sdv <- apply(X4[tr, genes], 2, sd)
+  Xtr   <- scale(X4[tr, genes], mu, sdv); Xte <- scale(X4[te, genes], mu, sdv)
+  ytr   <- y4[tr]; yte <- y4[te]; ytr_f <- factor(ytr, levels = c(0, 1))
+
+  s <- list()
+  lr <- glmnet(Xtr, ytr, family = "binomial", alpha = 0, lambda = 1 / nrow(Xtr),
+               standardize = FALSE, control = list(thresh = 1e-10))          # = sklearn L2 logistic, C = 1
+  s$logreg <- as.numeric(predict(lr, Xte, type = "response"))
+  set.seed(42)
+  kn <- knn(Xtr, Xte, ytr_f, k = 5, prob = TRUE)
+  s$knn <- ifelse(kn == "1", attr(kn, "prob"), 1 - attr(kn, "prob"))
+  sv <- svm(Xtr, ytr_f, kernel = "linear", cost = 1, scale = FALSE)
+  s$svm_linear <- dv_pos(predict(sv, Xte, decision.values = TRUE))
+  sr <- svm(Xtr, ytr_f, kernel = "radial", cost = 1, gamma = 1 / ncol(Xtr), scale = FALSE)
+  s$svm_rbf <- dv_pos(predict(sr, Xte, decision.values = TRUE))
+  set.seed(42)
+  rf <- randomForest(Xtr, ytr_f, ntree = 500)
+  s$rf <- predict(rf, Xte, type = "prob")[, "1"]
+  rt <- rpart(y ~ ., data = data.frame(y = ytr_f, Xtr), method = "class")
+  s$tree <- predict(rt, data.frame(Xte), type = "prob")[, "1"]
+  nb <- naiveBayes(Xtr, ytr_f)
+  s$nb <- predict(nb, Xte, type = "raw")[, "1"]
+
+  for (m in model_keys) {
+    thr  <- if (m %in% c("svm_linear", "svm_rbf")) 0 else 0.5
+    pred <- as.integer(s[[m]] > thr)
+    res7[[length(res7) + 1]] <- data.frame(key = m, fold = f,
+                                           bal_acc = bal_acc(yte, pred), auc = auc_r(yte, s[[m]]))
+  }
+}
+res7 <- do.call(rbind, res7)
+write.csv(res7, file.path(tab_dir, "07_R_cv_per_fold.csv"), row.names = FALSE)
+
+sum_r <- aggregate(cbind(bal_acc, auc) ~ key, data = res7, FUN = mean)
+py7   <- read.csv(file.path(tab_dir, "07_cv_summary.csv"), stringsAsFactors = FALSE)
+cmp   <- merge(py7[, c("key", "model", "bal_acc_mean", "auc_mean")], sum_r, by = "key")
+names(cmp) <- c("key", "model", "Py_bal_acc", "Py_auc", "R_bal_acc", "R_auc")
+cmp <- cmp[order(-cmp$Py_bal_acc), ]
+cat("Mean over the 5 shared folds (Python vs R):\n")
+print(cmp[, -1], digits = 3, row.names = FALSE)

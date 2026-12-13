@@ -26,6 +26,7 @@ dependencies:
   - r-cluster
   - r-factoextra
   - r-proc
+  - r-rpart
   - r-rtsne
   - bioconductor-geoquery
   - bioconductor-limma
