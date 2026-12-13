@@ -273,3 +273,60 @@ lasso_tab <- sort(table(unlist(lasso_genes)), decreasing = TRUE)
 cat("R LASSO genes kept in all 5 folds:", sum(lasso_tab == 5), "\n")
 write.csv(data.frame(gene = names(lasso_tab), folds_selected = as.integer(lasso_tab)),
           file.path(tab_dir, "05_R_lasso_genes.csv"), row.names = FALSE)
+
+# -----------------------------------------------------------------------------
+# STEP 6: Clustering (same PC input as Python)
+# -----------------------------------------------------------------------------
+cat("\n\n=== STEP 6: Clustering ===\n")
+suppressPackageStartupMessages(library(cluster))
+
+P6 <- as.matrix(read.csv(file.path(proc_dir, "pcs_for_clustering.csv"),
+                         row.names = 1, check.names = FALSE))
+stopifnot(identical(rownames(P6), rownames(X4)))
+cl_py <- read.csv(file.path(tab_dir, "06_cluster_assignments.csv"),
+                  row.names = 1, check.names = FALSE)[rownames(P6), ]
+truth6 <- meta4$condition
+
+# Adjusted Rand Index
+ari <- function(a, b) {
+  tab <- table(a, b); n <- sum(tab)
+  sc <- sum(choose(tab, 2))
+  sa <- sum(choose(rowSums(tab), 2)); sb <- sum(choose(colSums(tab), 2))
+  expct <- sa * sb / choose(n, 2); mx <- (sa + sb) / 2
+  (sc - expct) / (mx - expct)
+}
+
+# Silhouette for k = 2..8 (k-means)
+sil <- sapply(2:8, function(k) {
+  set.seed(42)
+  km <- kmeans(P6, centers = k, nstart = 50)
+  mean(silhouette(km$cluster, dist(P6))[, "sil_width"])
+})
+cat("Mean silhouette, k = 2..8:", round(sil, 3), "\n")
+
+# K-means k = 2
+set.seed(42)
+km_r <- kmeans(P6, centers = 2, nstart = 50)
+cat(sprintf("K-means: ARI vs truth %.3f | agreement with Python (ARI) %.3f\n",
+            ari(km_r$cluster, truth6), ari(km_r$cluster, cl_py$kmeans_k2)))
+
+# Ward (deterministic: must match Python exactly)
+hw <- hclust(dist(P6), method = "ward.D2")
+ward_r <- cutree(hw, k = 2)
+cat(sprintf("Ward:    ARI vs truth %.3f | agreement with Python (ARI) %.3f\n",
+            ari(ward_r, truth6), ari(ward_r, cl_py$ward_k2)))
+stopifnot(abs(ari(ward_r, cl_py$ward_k2) - 1) < 1e-9)
+cat("Ward clusters are IDENTICAL to Python.\n")
+
+# Average linkage, correlation distance on z-scored genes
+ha <- hclust(as.dist(1 - cor(t(scale(X4)))), method = "average")
+avg_r <- cutree(ha, k = 2)
+cat(sprintf("Avg-cor: ARI vs truth %.3f | agreement with Python (ARI) %.3f\n",
+            ari(avg_r, truth6), ari(avg_r, cl_py$avgcor_k2)))
+
+png(file.path(fig_dir, "06_R_ward_dendrogram.png"), width = 1400, height = 600, res = 120)
+plot(hw, labels = FALSE, hang = -1, xlab = "", sub = "",
+     main = "Ward hierarchical clustering on PC1-PC10 (R)")
+rect.hclust(hw, k = 2, border = "grey40")
+dev.off()
+cat("Step 6 R figure saved.\n")
