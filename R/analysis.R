@@ -109,3 +109,110 @@ stopifnot(identical(rownames(X_py), rownames(X_r)))
 stopifnot(identical(colnames(X_py), colnames(X_r)))
 stopifnot(isTRUE(all.equal(unname(as.matrix(X_py)), unname(X_r), tolerance = 1e-6)))
 cat("Python and R preprocessed matrices are IDENTICAL (same genes, same values).\n")
+
+# -----------------------------------------------------------------------------
+# STEP 4: Exploratory data analysis
+# -----------------------------------------------------------------------------
+cat("\n\n=== STEP 4: Exploratory data analysis ===\n")
+suppressPackageStartupMessages({
+  library(ggplot2); library(pheatmap); library(limma); library(Rtsne)
+})
+fig_dir <- "results/figures"
+tab_dir <- "results/tables"
+COLS <- c(normal = "#257de0", tumour = "#f47230")
+
+X4 <- as.matrix(read.csv(gzfile(file.path(proc_dir, "expression_filtered.csv.gz")),
+                         row.names = 1, check.names = FALSE))
+meta4 <- read.csv(file.path(proc_dir, "sample_metadata.csv"), stringsAsFactors = FALSE)
+meta4 <- meta4[match(rownames(X4), meta4$sample_id), ]
+stopifnot(identical(meta4$sample_id, rownames(X4)))
+
+# 4.3 PCA
+Z4  <- scale(X4)
+pca <- prcomp(Z4, center = FALSE, scale. = FALSE)
+evr <- pca$sdev^2 / sum(pca$sdev^2)
+cat(sprintf("Variance explained: PC1 %.1f%%, PC2 %.1f%%\n", 100 * evr[1], 100 * evr[2]))
+evr_py <- read.csv(file.path(tab_dir, "04_pca_variance.csv"))$variance_ratio
+stopifnot(isTRUE(all.equal(evr[1:20], evr_py, tolerance = 1e-6)))
+cat("PCA variance explained matches Python.\n")
+
+pc_df <- data.frame(PC1 = pca$x[, 1], PC2 = pca$x[, 2],
+                    condition = meta4$condition, patient = meta4$patient_id)
+p <- ggplot(pc_df, aes(PC1, PC2)) +
+  geom_line(aes(group = patient), colour = "grey80", linewidth = 0.3) +
+  geom_point(aes(colour = condition), size = 2.5) +
+  scale_colour_manual(values = COLS) +
+  labs(x = sprintf("PC1 (%.1f%%)", 100 * evr[1]), y = sprintf("PC2 (%.1f%%)", 100 * evr[2]),
+       title = "PCA — each patient's tumour and normal joined (R)") +
+  theme_minimal()
+ggsave(file.path(fig_dir, "04_R_pca.png"), p, width = 7, height = 5.5, dpi = 150)
+
+# 4.6 Paired t-test (vectorised; identical to t.test(paired = TRUE))
+tum <- meta4$condition == "tumour"
+Tm <- X4[tum, ];  rownames(Tm) <- meta4$patient_id[tum]
+Nm <- X4[!tum, ]; rownames(Nm) <- meta4$patient_id[!tum]
+Nm <- Nm[rownames(Tm), ]
+D  <- Tm - Nm
+n  <- nrow(D)
+log2fc <- colMeans(D)
+tstat  <- log2fc / (apply(D, 2, sd) / sqrt(n))
+pval   <- 2 * pt(-abs(tstat), df = n - 1)
+fdr    <- p.adjust(pval, method = "BH")
+dir_r  <- ifelse(fdr < 0.05 & log2fc >= 1, "up",
+                 ifelse(fdr < 0.05 & log2fc <= -1, "down", "ns"))
+cat("Paired t-test calls:\n"); print(table(dir_r))
+
+de_py <- read.csv(file.path(tab_dir, "04_paired_ttest.csv"), row.names = 1, check.names = FALSE)
+de_py <- de_py[colnames(X4), ]
+stopifnot(isTRUE(all.equal(unname(tstat), de_py$t, tolerance = 1e-6)))
+stopifnot(identical(unname(dir_r), de_py$direction))
+cat("Paired t-test results match Python.\n")
+
+# Extra: limma paired analysis (moderated t-statistics)
+patient   <- factor(meta4$patient_id)
+condition <- factor(meta4$condition, levels = c("normal", "tumour"))
+design <- model.matrix(~ patient + condition)
+fit <- eBayes(lmFit(t(X4), design))
+tt  <- topTable(fit, coef = "conditiontumour", number = Inf, sort.by = "none")
+lim_dir <- ifelse(tt$adj.P.Val < 0.05 & tt$logFC >= 1, "up",
+                  ifelse(tt$adj.P.Val < 0.05 & tt$logFC <= -1, "down", "ns"))
+cat("limma paired calls:\n"); print(table(lim_dir))
+cat(sprintf("Agreement between limma and paired t-test calls: %.2f%%\n", 100 * mean(lim_dir == dir_r)))
+write.csv(cbind(tt[, c("logFC", "t", "P.Value", "adj.P.Val")], direction = lim_dir),
+          file.path(tab_dir, "04_R_limma_paired.csv"))
+
+# Volcano plot
+vdf <- data.frame(log2FC = log2fc, nlp = -log10(pmax(pval, 1e-300)), direction = dir_r)
+p <- ggplot(vdf, aes(log2FC, nlp, colour = direction)) +
+  geom_point(size = 0.8) +
+  scale_colour_manual(values = c(up = "#f47230", down = "#257de0", ns = "grey80"),
+                      labels = c(up = "Higher in tumour", down = "Lower in tumour", ns = "Not significant")) +
+  geom_vline(xintercept = c(-1, 1), linetype = "dashed", colour = "grey50") +
+  labs(x = "log2 fold change (tumour - normal)", y = "-log10(p)", colour = NULL,
+       title = "Paired t-test: tumour vs normal (R)") +
+  theme_minimal()
+ggsave(file.path(fig_dir, "04_R_volcano.png"), p, width = 7, height = 5.5, dpi = 150)
+
+# 4.7 Heatmap of top 50 genes
+top50 <- names(sort(pval))[1:50]
+ord   <- order(meta4$condition, meta4$patient_id)
+Hm    <- t(Z4[ord, top50])
+Hm    <- Hm[order(log2fc[top50]), ]
+Hm[Hm > 3] <- 3; Hm[Hm < -3] <- -3
+ann   <- data.frame(condition = meta4$condition[ord], row.names = rownames(Z4)[ord])
+pheatmap(Hm, cluster_rows = FALSE, cluster_cols = FALSE, show_colnames = FALSE,
+         annotation_col = ann, annotation_colors = list(condition = COLS),
+         color = colorRampPalette(c("#2166ac", "#f7f7f7", "#b2182b"))(101),
+         breaks = seq(-3, 3, length.out = 102), fontsize_row = 6,
+         main = "Top 50 differential genes (R)",
+         filename = file.path(fig_dir, "04_R_top50_heatmap.png"), width = 10, height = 9)
+
+# 4.8 t-SNE
+set.seed(42)
+ts <- Rtsne(pca$x[, 1:50], dims = 2, perplexity = 30, pca = FALSE, check_duplicates = FALSE)
+ts_df <- data.frame(tSNE1 = ts$Y[, 1], tSNE2 = ts$Y[, 2], condition = meta4$condition)
+p <- ggplot(ts_df, aes(tSNE1, tSNE2, colour = condition)) +
+  geom_point(size = 2.5) + scale_colour_manual(values = COLS) +
+  labs(title = "t-SNE (top 50 PCs, perplexity 30) (R)") + theme_minimal()
+ggsave(file.path(fig_dir, "04_R_tsne.png"), p, width = 7, height = 5.5, dpi = 150)
+cat("Step 4 R figures saved.\n")
