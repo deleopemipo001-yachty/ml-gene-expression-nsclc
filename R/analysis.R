@@ -461,3 +461,50 @@ for (m in c("logreg", "rf")) {
   print(table(true = y4, predicted = out_r$pred))
   write.csv(out_r$res, file.path(tab_dir, paste0("08_R_nested_", m, ".csv")), row.names = FALSE)
 }
+
+# -----------------------------------------------------------------------------
+# STEP 9: Interpretation - gene-level cross-checks
+# -----------------------------------------------------------------------------
+cat("\n\n=== STEP 9: Gene-level cross-checks ===\n")
+
+# (a) Final model refitted in R with Python's chosen settings
+fp    <- read.csv(file.path(tab_dir, "08_final_model_params.csv"), row.names = 1)
+k_fin <- as.integer(fp["select__k", "value"])
+C_fin <- as.numeric(fp["clf__C", "value"])
+n     <- nrow(X4)
+Fv    <- f_stat(X4, y4)
+gfin  <- names(sort(Fv, decreasing = TRUE))[1:k_fin]
+mu    <- colMeans(X4[, gfin])
+s_pop <- apply(X4[, gfin], 2, sd) * sqrt((n - 1) / n)      # population SD, as in sklearn
+A     <- scale(X4[, gfin], mu, s_pop)
+fin   <- glmnet(A, y4, family = "binomial", alpha = 0, lambda = 1 / (C_fin * n),
+                standardize = FALSE, control = list(thresh = 1e-12))
+coef_r  <- setNames(as.numeric(coef(fin))[-1], gfin)
+py_coef <- read.csv(file.path(tab_dir, "08_final_model_genes.csv"), row.names = 1)
+cmp9 <- data.frame(gene = gfin, R = round(coef_r, 3), Python = round(py_coef[gfin, "coefficient"], 3))
+cat("Final model coefficients (R vs Python):\n")
+print(cmp9[order(cmp9$R), ], row.names = FALSE)
+
+# (b) Random forest Gini importance across the same 5 folds
+imp_list <- list()
+for (f in 1:5) {
+  tr <- folds$fold != f
+  gg <- names(sort(f_stat(X4[tr, ], y4[tr]), decreasing = TRUE))[1:k_chosen]
+  set.seed(42)
+  rf <- randomForest(X4[tr, gg], factor(y4[tr], levels = c(0, 1)), ntree = 500)
+  g_imp <- importance(rf)[, "MeanDecreaseGini"]
+  imp_list[[f]] <- g_imp / sum(g_imp)                         # normalised like sklearn
+}
+all_g   <- unique(unlist(lapply(imp_list, names)))
+imp_mat <- sapply(imp_list, function(v) { o <- setNames(rep(0, length(all_g)), all_g); o[names(v)] <- v; o })
+imp_r   <- sort(rowMeans(imp_mat), decreasing = TRUE)
+cons_py <- read.csv(file.path(tab_dir, "09_gene_consensus.csv"), row.names = 1)
+top_r   <- head(names(imp_r), 10)
+cat("\nRandom forest Gini importance, top 10 (R vs Python):\n")
+print(data.frame(gene = top_r, R = round(imp_r[top_r], 3),
+                 Python = round(cons_py[top_r, "rf_gini_importance"], 3)), row.names = FALSE)
+cat(sprintf("Spearman correlation of R and Python importances: %.2f\n",
+            cor(imp_r[all_g], cons_py[all_g, "rf_gini_importance"], method = "spearman")))
+write.csv(data.frame(gene = names(imp_r), rf_gini_importance = imp_r),
+          file.path(tab_dir, "09_R_rf_importance.csv"), row.names = FALSE)
+cat("\nR analysis complete.\n")                     
