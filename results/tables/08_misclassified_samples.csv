@@ -1,0 +1,15 @@
+sample_id,patient_id,condition,n_models_wrong,step4_flagged,step6_ward_misclustered,wrong_logreg,wrong_knn,wrong_svm_linear,wrong_svm_rbf,wrong_rf,wrong_tree,wrong_nb
+GSM494569,P097,tumour,7,False,True,1,1,1,1,1,1,1
+GSM494605,P152,tumour,7,False,True,1,1,1,1,1,1,1
+GSM494657,P139,normal,7,True,True,1,1,1,1,1,1,1
+GSM494631,P103,normal,6,False,True,1,1,1,1,1,1,0
+GSM494675,P189,normal,6,True,True,1,1,1,1,1,0,1
+GSM494571,P103,tumour,1,False,False,0,0,0,0,0,1,0
+GSM494603,P148,tumour,1,False,True,0,0,0,0,0,1,0
+GSM494596,P137,tumour,1,True,False,0,0,0,0,0,1,0
+GSM494582,P122,tumour,1,True,False,0,0,0,0,0,1,0
+GSM494622,P037,normal,1,False,False,0,0,0,0,0,1,0
+GSM494628,P094,normal,1,False,False,0,0,0,0,0,1,0
+GSM494623,P040,normal,1,False,False,0,0,0,0,0,1,0
+GSM494658,P142,normal,1,False,False,0,0,0,0,0,1,0
+GSM494672,P167,normal,1,False,False,0,0,0,0,0,1,0

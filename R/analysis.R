@@ -392,3 +392,72 @@ names(cmp) <- c("key", "model", "Py_bal_acc", "Py_auc", "R_bal_acc", "R_auc")
 cmp <- cmp[order(-cmp$Py_bal_acc), ]
 cat("Mean over the 5 shared folds (Python vs R):\n")
 print(cmp[, -1], digits = 3, row.names = FALSE)
+
+# -----------------------------------------------------------------------------
+# STEP 8: Nested CV in R (logistic regression and random forest), same outer folds
+# -----------------------------------------------------------------------------
+cat("\n\n=== STEP 8: Nested cross-validation ===\n")
+
+inner_folds <- function(pid, seed = 42) {      # 5 inner folds, grouped by patient
+  up <- unique(pid); set.seed(seed)
+  m <- setNames(sample(rep(1:5, length.out = length(up))), up)
+  unname(m[pid])
+}
+
+fit_predict <- function(method, Xtr, ytr, Xte, par) {
+  k  <- par$k
+  Fv <- f_stat(Xtr, ytr)
+  g  <- names(sort(Fv, decreasing = TRUE))[1:k]
+  mu <- colMeans(Xtr[, g]); s <- apply(Xtr[, g], 2, sd)
+  A  <- scale(Xtr[, g], mu, s); B <- scale(Xte[, g, drop = FALSE], mu, s)
+  if (method == "logreg") {
+    fit <- glmnet(A, ytr, family = "binomial", alpha = 0, lambda = 1 / (par$C * nrow(A)),
+                  standardize = FALSE, control = list(thresh = 1e-10))
+    as.numeric(predict(fit, B, type = "response"))
+  } else {
+    mtry <- if (par$mtry == "sqrt") max(1, floor(sqrt(k))) else max(1, floor(k / 2))
+    set.seed(42)
+    rf <- randomForest(A, factor(ytr, levels = c(0, 1)), ntree = 300,
+                       mtry = mtry, nodesize = par$nodesize)
+    predict(rf, B, type = "prob")[, "1"]
+  }
+}
+
+nested_cv <- function(method, grid) {
+  rows <- list(); pred_all <- integer(nrow(X4))
+  for (f in 1:5) {
+    tr <- folds$fold != f; te <- !tr
+    Xo <- X4[tr, ]; yo <- y4[tr]; fid <- inner_folds(folds$patient_id[tr])
+    inner_score <- sapply(seq_len(nrow(grid)), function(i) {
+      par <- grid[i, , drop = FALSE]
+      mean(sapply(1:5, function(j) {
+        itr <- fid != j
+        sc  <- fit_predict(method, Xo[itr, ], yo[itr], Xo[!itr, , drop = FALSE], par)
+        bal_acc(yo[!itr], as.integer(sc > 0.5))
+      }))
+    })
+    best <- grid[which.max(inner_score), , drop = FALSE]
+    sc   <- fit_predict(method, Xo, yo, X4[te, , drop = FALSE], best)
+    pred <- as.integer(sc > 0.5)
+    pred_all[te] <- pred
+    rows[[f]] <- data.frame(fold = f, best, inner_best = max(inner_score),
+                            bal_acc = bal_acc(y4[te], pred), auc = auc_r(y4[te], sc))
+  }
+  list(res = do.call(rbind, rows), pred = pred_all)
+}
+
+lr_grid <- expand.grid(k = c(5, 10, 20, 50, 100), C = c(0.01, 0.1, 1, 10))
+rf_grid <- expand.grid(k = c(5, 10, 20, 50, 100), mtry = c("sqrt", "half"),
+                       nodesize = c(1, 3, 5), stringsAsFactors = FALSE)
+
+py8 <- read.csv(file.path(tab_dir, "08_nested_cv_per_fold.csv"), stringsAsFactors = FALSE)
+for (m in c("logreg", "rf")) {
+  out_r <- nested_cv(m, if (m == "logreg") lr_grid else rf_grid)
+  cat(sprintf("\n%s - nested CV (R): balanced accuracy %.3f ± %.3f | AUC %.3f | Python: %.3f\n",
+              m, mean(out_r$res$bal_acc), sd(out_r$res$bal_acc), mean(out_r$res$auc),
+              mean(py8$bal_acc[py8$key == m])))
+  print(out_r$res, digits = 3, row.names = FALSE)
+  cat("Confusion matrix (rows = true, columns = predicted; 0 = normal, 1 = tumour):\n")
+  print(table(true = y4, predicted = out_r$pred))
+  write.csv(out_r$res, file.path(tab_dir, paste0("08_R_nested_", m, ".csv")), row.names = FALSE)
+}
