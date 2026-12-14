@@ -1,0 +1,42 @@
+cff-version: 1.2.0
+message: "If you use this work, please cite it as below, and also cite the original GSE19804 dataset (Lu et al., 2010)."
+title: "Machine Learning Classification of NSCLC vs Normal Lung Tissue (GSE19804)"
+abstract: >-
+  A reproducible, leakage-safe machine-learning workflow (Python and R) applied to
+  GEO GSE19804: 60 paired non-small cell lung cancer tumour and adjacent normal lung
+  samples from non-smoking women. Includes preprocessing, exploratory analysis,
+  feature selection, clustering, eight classifiers with patient-grouped and nested
+  cross-validation, a permutation test, and gene-level interpretation. A 5-gene
+  logistic regression achieved a nested cross-validated balanced accuracy of 0.958.
+type: software
+authors:
+  - family-names: "Abdul-Waliyy"
+    given-names: "Ayandiran"
+    orcid: "https://orcid.org/0009-0008-1530-1726"
+version: "1.0.0"
+date-released: "2026-12-14"
+license: MIT
+repository-code: "https://github.com/deleopemipo001-yachty/ml-gene-expression-nsclc"
+keywords:
+  - machine learning
+  - gene expression
+  - lung cancer
+  - NSCLC
+  - microarray
+  - GSE19804
+  - scikit-learn
+  - R
+references:
+  - type: article
+    authors:
+      - family-names: "Lu"
+        given-names: "Tzu-Pin"
+      - name: "et al."
+    title: "Identification of a novel biomarker, SEMA5A, for non-small cell lung carcinoma in nonsmoking women"
+    journal: "Cancer Epidemiology, Biomarkers & Prevention"
+    volume: 19
+    issue: 10
+    start: 2590
+    end: 2597
+    year: 2010
+    doi: "10.1158/1055-9965.EPI-10-0332"
