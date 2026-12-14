@@ -1,5 +1,7 @@
 # Machine Learning Classification of NSCLC vs Normal Lung Tissue (GSE19804)
 
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25174558.svg)](https://doi.org/10.5281/zenodo.25174558)
+
 A complete, reproducible and leakage-safe machine-learning workflow for human gene expression data, implemented in **Python** and **R** with matching results.
 
 **Key result:** a 5-gene logistic regression (SPOCK2, RTKN2, CA4, NCKAP5, GOLM1) classifies non-small cell lung cancer (NSCLC) tumour vs paired adjacent normal lung tissue with a **nested cross-validated balanced accuracy of 0.958 ± 0.029 (ROC-AUC 0.989)**, significantly better than chance (permutation p = 0.005).
@@ -107,6 +109,8 @@ The full notebook takes about 10–15 minutes (nested CV and the permutation tes
 One cohort (non-smoking Taiwanese women, mostly stage I); no independent validation; 120 samples; older microarray platform; the gene list is one of several equally accurate choices; the five hard samples remain unexplained. See Step 9 of the notebook and the report for details.
 
 ## Citation
+
+Abdul-Waliyy, A. (2026). *Machine Learning Classification of NSCLC vs Normal Lung Tissue (GSE19804)* (v1.0.0). Zenodo. https://doi.org/10.5281/zenodo.25174558
 
 If you use this work, please cite it using the metadata in [`CITATION.cff`](CITATION.cff), and cite the original dataset (Lu *et al.*, 2010).
 

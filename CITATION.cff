@@ -13,6 +13,14 @@ authors:
   - family-names: "Abdul-Waliyy"
     given-names: "Ayandiran"
     orcid: "https://orcid.org/0009-0008-1530-1726"
+doi: "10.5281/zenodo.25174558"
+identifiers:
+  - type: doi
+    value: "10.5281/zenodo.25174558"
+    description: "Concept DOI (all versions)"
+  - type: doi
+    value: "10.5281/zenodo.25174559"
+    description: "Version 1.0.0"
 version: "1.0.0"
 date-released: "2026-12-14"
 license: MIT
